@@ -1,5 +1,5 @@
 /**
- * map-compare AI analysis — Cloudflare Worker.
+ * mcompare AI analysis — Cloudflare Worker.
  *
  * Replaces the Railway/FastAPI container. Its only job is to hold the AI key
  * server-side and relay one request, which is all a static GitHub Pages site

@@ -1,4 +1,4 @@
-# map-compare — Redistricting Plan Comparison Tool
+# mcompare — Redistricting Plan Comparison Tool
 
 Side-by-side interactive comparison of redistricting plans with metrics and
 AI-generated narratives.
@@ -8,7 +8,7 @@ Part of the [Fair Districts GA](https://fairdistrictsga.org) toolset.
 
 ## Purpose
 
-map-compare lets researchers and advocates:
+mcompare lets researchers and advocates:
 
 - Load any two redistricting plans (from a preset library or by uploading
   shapefiles) and view them side by side on interactive maps
@@ -54,7 +54,7 @@ preparing testimony.
 ## Directory Layout
 
 ```
-map-compare/
+mcompare/
 ├── src/
 │   ├── App.svelte                  ← Root component, routing between views
 │   ├── lib/
@@ -97,7 +97,7 @@ map-compare/
 ## Setup
 
 ```bash
-cd ~/codebox/map-compare
+cd ~/codebox/mcompare
 npm install
 ```
 
@@ -286,7 +286,7 @@ Requirements for uploaded shapefiles:
 ```
 fdp/config/apps/map_compare.yml    ← preset plan catalogue (mirrors fdex plans)
 fdp/data/repos/main/               ← canonical GeoJSON source
-map-compare/scripts/sync_data.sh   ← copies from fdp into public/data/
+mcompare/scripts/sync_data.sh   ← copies from fdp into public/data/
 ```
 
 To test with a workspace (e.g. a new boundary file):
@@ -305,5 +305,5 @@ FDP_WORKSPACE=test_plans npm run sync && npm run dev
 |---|---|
 | **fdp** | Canonical source for preset GeoJSON files |
 | **fdex** | Shares identical plan catalogue; plan IDs match across both apps |
-| **fdga-chain** | Could consume `/ensemble/enacted` endpoint for scoring preloaded plans |
+| **gerrychain** | Could consume `/ensemble/enacted` endpoint for scoring preloaded plans |
 | **lrdb** | Independent; no runtime integration |

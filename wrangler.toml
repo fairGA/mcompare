@@ -1,4 +1,4 @@
-# map-compare AI analysis Worker
+# mcompare AI analysis Worker
 #
 # Holds the AI provider key so the static GitHub Pages site doesn't have to.
 # Replaces the previous Railway container — same job, no Dockerfile, and the
@@ -26,7 +26,7 @@ AI_PROVIDER = "google"
 # Restrict which sites may call this Worker from a browser. Not a substitute
 # for rate limiting — it does not stop direct requests — but it stops other
 # sites from spending your quota via a visitor's browser.
-ALLOWED_ORIGINS = "https://fdga-research.github.io,https://evolvedhow.github.io,http://localhost:5173,http://localhost:5174"
+ALLOWED_ORIGINS = "https://fairga.github.io,https://evolvedhow.github.io,http://localhost:5173,http://localhost:5174"
 
 [observability]
 enabled = true

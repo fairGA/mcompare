@@ -67,7 +67,7 @@ export default defineConfig(({ mode }) => {
     : undefined;
 
   return {
-    base: '/map-compare/',
+    base: '/mcompare/',
     plugins: [tailwindcss(), svelte(), aiAnalyzePlugin()],
     optimizeDeps: {
       include: ['leaflet', 'shpjs'],

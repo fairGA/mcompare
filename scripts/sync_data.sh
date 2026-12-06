@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sync data files from the FDP shared data platform into map-compare/public/data/.
+# Sync data files from the FDP shared data platform into mcompare/public/data/.
 #
 # Usage:
 #   ./scripts/sync_data.sh
