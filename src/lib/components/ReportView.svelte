@@ -7,13 +7,6 @@
   import { avgScore, seatVotesCurve, partisanBias } from '../utils/compactnessMetrics';
   import { computeThresholds } from '../utils/spatialAnalysis';
   import type { DistrictThresholds, ColorByMode } from '../types';
-  import { generateNarrative } from '../utils/aiReport';
-
-  // Setup hint is for developers only. Deployed visitors configure nothing —
-  // the Cloudflare Worker holds the key — so telling them to edit .env is
-  // advice they cannot act on.
-  const showSetupHint = import.meta.env.DEV;
-  import type { NarrativeReport, AnalyzePayload } from '../utils/aiReport';
   import type { DistrictCompactness, SeatVotePoint } from '../utils/compactnessMetrics';
   import type { DistrictMetrics, DistrictDelta, FairnessMetrics } from '../types';
   import type { DisplacementMetrics, DistrictDisplacement } from '../types/cdm';
@@ -308,62 +301,6 @@
       .sort((a, b) => Math.abs(b.deltaPartisanLean) - Math.abs(a.deltaPartisanLean))
   );
 
-  // ── AI Narrative ─────────────────────────────────────────────────────────
-  let narrative = $state<NarrativeReport | null>(null);
-  let narrativeLoading = $state(false);
-  let narrativeError = $state<string | null>(null);
-
-  async function runGenerateNarrative() {
-    narrativeLoading = true;
-    narrativeError = null;
-    try {
-      const payload: AnalyzePayload = {
-        planA: { name: planA.entry.label, year: planA.entry.year },
-        planB: { name: planB.entry.label, year: planB.entry.year },
-        metricsA: {
-          popDevMax:       sA.maxDev,
-          polsbyPopper:    avgPPA,
-          convexHullRatio: avgCHRA,
-          countySplits:    countySplitsA ?? 0,
-          mmDistricts:     sA.mmDistricts,
-          bvapMaj:         sA.bvapMaj,
-          demSeats:        sA.demSeats,
-          efficiencyGap:   fairnessA.efficiencyGap * 100,
-          meanMedian:      fairnessA.meanMedian * 100,
-          partisanBias:    biasA,
-        },
-        metricsB: {
-          popDevMax:       sB.maxDev,
-          polsbyPopper:    avgPPB,
-          convexHullRatio: avgCHRB,
-          countySplits:    countySplitsB ?? 0,
-          mmDistricts:     sB.mmDistricts,
-          bvapMaj:         sB.bvapMaj,
-          demSeats:        sB.demSeats,
-          efficiencyGap:   fairnessB.efficiencyGap * 100,
-          meanMedian:      fairnessB.meanMedian * 100,
-          partisanBias:    biasB,
-        },
-        topChanges: changedDeltas.slice(0, 12).map(d => ({
-          id:          d.districtId,
-          matchedBId:  d.matchedBId,
-          renumbered:  d.isRenumbered,
-          leanA:       fmtLean(d.a.partisanLean),
-          leanB:       fmtLean(d.b.partisanLean),
-          bvapA:       (d.a.vap > 0 ? (d.a.blackVap / d.a.vap) * 100 : 0).toFixed(1),
-          bvapB:       (d.b.vap > 0 ? (d.b.blackVap / d.b.vap) * 100 : 0).toFixed(1),
-        })),
-        totalDistricts:      sA.n,
-        significantlyChanged: changedDeltas.length,
-      };
-      narrative = await generateNarrative(payload);
-    } catch (e: any) {
-      narrativeError = e.message ?? 'Failed to generate analysis';
-    } finally {
-      narrativeLoading = false;
-    }
-  }
-
   // ── Export ───────────────────────────────────────────────────────────────
 
   function exportCsv() {
@@ -543,90 +480,6 @@
       </div>
     </div>
   </div>
-
-  <!-- ── AI Narrative ── -->
-  <section class="bg-gradient-to-br from-indigo-50 to-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
-    <div class="px-5 py-3 border-b border-indigo-100 bg-indigo-50/50 flex items-center justify-between gap-4 flex-wrap">
-      <div>
-        <h3 class="text-sm font-bold text-indigo-900">AI Analysis</h3>
-        <p class="text-[11px] text-indigo-400 mt-0.5">Nonpartisan AI assessment{#if showSetupHint} · configure AI_PROVIDER and AI_API_KEY in .env{/if}</p>
-      </div>
-      {#if !narrative && !narrativeLoading}
-        <button
-          onclick={runGenerateNarrative}
-          class="shrink-0 flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors print:hidden"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-          Generate Analysis
-        </button>
-      {/if}
-    </div>
-
-    {#if narrativeLoading}
-      <div class="px-5 py-8 flex items-center gap-3 text-indigo-500">
-        <svg class="animate-spin w-5 h-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-        </svg>
-        <span class="text-sm italic">Generating analysis… this may take 5–15 seconds</span>
-      </div>
-    {:else if narrativeError}
-      <div class="px-5 py-4 text-sm text-red-600 flex items-start gap-2">
-        <span class="shrink-0 font-bold mt-0.5">!</span>
-        <div>
-          <p>{narrativeError}</p>
-          <button onclick={runGenerateNarrative} class="mt-1 text-xs text-red-500 underline print:hidden">Try again</button>
-        </div>
-      </div>
-    {:else if narrative}
-      <div class="p-5 space-y-4">
-        <p class="text-sm text-gray-800 leading-relaxed">{narrative.execSummary}</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          <div>
-            <h4 class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-1">Demographic Impact</h4>
-            <p class="text-xs text-gray-700 leading-relaxed">{narrative.demographicImpact}</p>
-          </div>
-          <div>
-            <h4 class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-1">Partisan Impact</h4>
-            <p class="text-xs text-gray-700 leading-relaxed">{narrative.partisanImpact}</p>
-          </div>
-          <div>
-            <h4 class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-1">Geographic Compactness</h4>
-            <p class="text-xs text-gray-700 leading-relaxed">{narrative.compactnessNotes}</p>
-          </div>
-          <div>
-            <h4 class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-1">VRA Considerations</h4>
-            <p class="text-xs text-gray-700 leading-relaxed">{narrative.vraConsiderations}</p>
-          </div>
-        </div>
-        {#if narrative.keyFindings?.length}
-          <div class="border-t border-indigo-100 pt-3">
-            <h4 class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-2">Key Findings</h4>
-            <ul class="space-y-1.5">
-              {#each narrative.keyFindings as finding}
-                <li class="text-xs text-gray-700 leading-relaxed flex gap-2">
-                  <span class="text-indigo-400 font-bold shrink-0 mt-0.5">▸</span>
-                  <span>{finding}</span>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-        <button onclick={() => { narrative = null; }} class="text-[10px] text-gray-400 hover:text-gray-600 transition-colors print:hidden">
-          ↺ Regenerate
-        </button>
-      </div>
-    {:else}
-      <div class="px-5 py-5 text-center text-sm text-indigo-300 italic print:hidden">
-        Click "Generate Analysis" to get an AI-powered nonpartisan assessment of these redistricting changes.
-      </div>
-      <div class="hidden print:block px-5 py-3 text-xs text-gray-400 italic">
-        AI analysis not generated for this report.
-      </div>
-    {/if}
-  </section>
 
   <!-- ── Maps ── -->
   <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden print:overflow-visible">

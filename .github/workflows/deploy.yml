@@ -27,8 +27,6 @@ jobs:
 
       - run: npm ci
 
-      # Build config comes from the committed .env.production (backend URL
-      # only — never a key). Nothing to configure in the GitHub UI.
       - run: npm run build
 
       - uses: actions/upload-pages-artifact@v3

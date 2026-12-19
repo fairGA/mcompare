@@ -1,7 +1,6 @@
 # mcompare — Redistricting Plan Comparison Tool
 
-Side-by-side interactive comparison of redistricting plans with metrics and
-AI-generated narratives.
+Side-by-side interactive comparison of redistricting plans with metrics.
 Part of the [Fair Districts GA](https://fairdistrictsga.org) toolset.
 
 ---
@@ -18,15 +17,10 @@ mcompare lets researchers and advocates:
   per district
 - Analyse **community splits**: how many counties or cities are divided
   between two or more districts in each plan
-- Generate an **AI narrative** describing the comparison using any of four
-  LLM providers (Groq, Anthropic, OpenAI, Google Gemini)
 - Upload custom shapefiles (`.shp` / `.dbf`) to compare unofficial proposals
 - Save plans to **IndexedDB** so they persist across browser sessions
 
-All metric computation happens entirely in the browser.  The only server-side
-piece is a small Cloudflare Worker that holds the AI provider key — a static
-site cannot keep a secret, so the key cannot live in the bundle.  Everything
-except the AI narrative works with the Worker offline.
+All metric computation happens entirely in the browser; there is no server side.
 
 **Audience:** Researchers, advocates comparing specific plans, expert witnesses
 preparing testimony.
@@ -46,7 +40,6 @@ preparing testimony.
 | Shapefile parsing | shpjs 6 + JSZip 3 (browser-side) |
 | CSV parsing | PapaParse 5 |
 | Persistence | IndexedDB (via idb 8) |
-| AI narratives | Cloudflare Worker proxy to an LLM (Groq / Anthropic / OpenAI / OpenRouter / Google) |
 | Package manager | npm |
 
 ---
@@ -62,7 +55,7 @@ mcompare/
 │   │   │   ├── MapPane.svelte          ← Single Leaflet map panel
 │   │   │   ├── CompareView.svelte      ← Side-by-side map comparison
 │   │   │   ├── MetricsTable.svelte     ← Per-district metric table
-│   │   │   ├── ReportView.svelte       ← Metrics summary + AI narrative
+│   │   │   ├── ReportView.svelte       ← Metrics summary
 │   │   │   ├── ScoreCard.svelte        ← High-level plan scorecard
 │   │   │   ├── ShapefileCard.svelte    ← Plan selection card
 │   │   │   └── ShapefileRepo.svelte    ← Preset plan library browser
@@ -71,7 +64,6 @@ mcompare/
 │   │   │   ├── fairnessMetrics.ts      ← Efficiency gap, mean-median
 │   │   │   ├── spatialAnalysis.ts      ← County/city split counting
 │   │   │   ├── shapefileParser.ts      ← Parse .shp/.dbf via shpjs
-│   │   │   ├── aiReport.ts             ← POST to LLM provider for narrative
 │   │   │   ├── db.ts                   ← IndexedDB plan storage + cache
 │   │   │   └── exportImport.ts         ← Export metrics CSV / import plans
 │   │   ├── stores/
@@ -101,42 +93,6 @@ cd ~/codebox/mcompare
 npm install
 ```
 
-Create `.env` for **local development only** — it is gitignored, and this
-repository is public:
-
-```env
-AI_PROVIDER=groq                    # groq | anthropic | openai | openrouter | google
-AI_API_KEY=gsk_...                  # API key for the chosen provider
-AI_MODEL=llama-3.3-70b-versatile    # optional; defaults to provider's recommended model
-```
-
-### Where the AI key lives
-
-The site is static, so it cannot hold a secret — anything in the bundle is
-readable by every visitor. A small Cloudflare Worker holds the key instead and
-makes the provider call on the visitor's behalf. Visitors configure nothing.
-
-| environment | key location |
-|---|---|
-| local dev (`npm run dev`) | `.env` — read by the Vite middleware, never sent to the browser |
-| deployed | Cloudflare Worker secret (`npm run worker:secret`) |
-| GitHub Pages build | no key — only `VITE_ANALYZE_API_URL` in `.env.production`, a public URL |
-
-One-time Worker setup:
-
-```bash
-npx wrangler login
-npm run worker:secret     # prompts for AI_API_KEY, stored by Cloudflare
-npm run worker:deploy     # prints the Worker URL
-```
-
-Then put that URL in `.env.production` as `VITE_ANALYZE_API_URL` (no trailing
-slash) and rebuild. Non-secret Worker settings — provider, allowed origins —
-live in `wrangler.toml`.
-
-`npm run worker:dev` runs the Worker locally in Cloudflare's runtime and picks
-up `.env` automatically.
-
 ---
 
 ## Development
@@ -165,9 +121,7 @@ npm run build
 # build:    vite build → dist/
 ```
 
-Output is a self-contained static site in `dist/`.  AI narrative calls go to
-the Cloudflare Worker named in `VITE_ANALYZE_API_URL`, which holds the provider
-key; the key is never part of the bundle.
+Output is a self-contained static site in `dist/`.
 
 ---
 
@@ -215,29 +169,6 @@ Both use Turf.js for area and perimeter measurements in metres (via
 **County splits** — counts how many counties are divided across two or more
 districts in each plan.  Uses the reference `county.geojson` for intersection
 analysis.
-
----
-
-## AI Narrative Generation
-
-`utils/aiReport.ts` sends a structured prompt to the configured LLM provider
-asking it to write a plain-English summary of the metric comparison.
-
-Supported providers and their default models:
-
-| Provider | Default model |
-|---|---|
-| Groq | `llama-3.3-70b-versatile` |
-| Anthropic | `claude-sonnet-4-6` |
-| OpenAI | `gpt-4o-mini` |
-| OpenRouter | `google/gemini-flash-1.5` |
-| Google | `gemini-flash-lite-latest` |
-
-The browser never talks to the provider directly and never sees the key.  It
-POSTs to `/api/analyze`, which is served by the Vite dev middleware locally and
-by the Cloudflare Worker in production.  Both import the same module —
-`shared/analyze-core.ts` — so dev and production cannot drift apart in which
-providers they support or which models they call.
 
 ---
 
