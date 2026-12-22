@@ -5,7 +5,7 @@
  * print SVG maps, and the on-screen legends can never drift apart.
  *
  * Partisan scale mirrors the 6-tier safety classification in spatialAnalysis
- * (`safetyTier`), so the map legend and the "Partisan Safety Tiers" report
+ * (`safetyTier`), so the map legend
  * table always agree. Minority-VAP bins mirror the VRA threshold analysis
  * (Influence 37–50%, Majority ≥50%).
  */
@@ -14,7 +14,7 @@ export type PartisanTier =
   | 'Safe R' | 'Lean R' | 'Competitive R'
   | 'Competitive D' | 'Lean D' | 'Safe D';
 
-// Colors match the safety-tier table swatches in ReportView.
+// Colors match the safety-tier swatches in the map legend.
 export const PARTISAN_TIER_COLORS: Record<PartisanTier, string> = {
   'Safe R': '#bc131e',
   'Lean R': '#eb4956',
@@ -89,7 +89,7 @@ export function popDeltaColor(deltaPop: number, basePop: number): string {
   return '#e5e7eb';
 }
 
-// ── Changed-district classification (ReportView "Changed Districts") ────────
+// ── Changed-district classification ────────
 // A district is "significantly changed" when partisan lean OR minority VAP
 // shifts by more than 5pp.  The map must colour exactly the same predicate as
 // the count, otherwise "4 changed / 2 highlighted" style mismatches appear.

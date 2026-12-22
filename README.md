@@ -54,11 +54,7 @@ mcompare/
 │   │   ├── components/
 │   │   │   ├── MapPane.svelte          ← Single Leaflet map panel
 │   │   │   ├── CompareView.svelte      ← Side-by-side map comparison
-│   │   │   ├── MetricsTable.svelte     ← Per-district metric table
-│   │   │   ├── ReportView.svelte       ← Metrics summary
 │   │   │   ├── ScoreCard.svelte        ← High-level plan scorecard
-│   │   │   ├── ShapefileCard.svelte    ← Plan selection card
-│   │   │   └── ShapefileRepo.svelte    ← Preset plan library browser
 │   │   ├── utils/
 │   │   │   ├── compactnessMetrics.ts   ← Polsby-Popper, Schwartzberg
 │   │   │   ├── fairnessMetrics.ts      ← Efficiency gap, mean-median
@@ -98,9 +94,6 @@ npm install
 ```bash
 npm run dev        # → http://localhost:5174
 ```
-
-The preset plan library (`ShapefileRepo.svelte`) fetches GeoJSON from
-`/data/`.  During dev, Vite serves these from `public/data/`.
 
 Data is read from the FDP release on R2; nothing is copied into the repo. To
 pin the current release before starting dev:
@@ -185,9 +178,10 @@ Plans can be exported to GeoJSON or metrics to CSV via `exportImport.ts`.
 
 ## Preset Plan Library
 
-`ShapefileRepo.svelte` displays the preset plan catalogue defined in
-`fdp/config/apps/map_compare.yml`.  Each entry references a GeoJSON published
-in the FDP release on R2 (resolved through `src/lib/config/dataIndex.json`).
+The plan browser in `CompareView.svelte` lists the catalogue in
+`public/data-catalog.json`, which mirrors `fdp/config/apps/map_compare.yml`.
+Each entry references a GeoJSON published in the FDP release on R2 (resolved
+through `src/lib/config/dataIndex.json`).
 
 To add a new preset plan:
 
