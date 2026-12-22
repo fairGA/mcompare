@@ -1,6 +1,7 @@
 # mcompare — Redistricting Plan Comparison Tool
 
-Side-by-side interactive comparison of redistricting plans with metrics.
+Side-by-side comparison of two Georgia redistricting plans on interactive maps,
+with district-level change matching and summary statistics.
 Part of the [Fair Districts GA](https://fairdistrictsga.org) toolset.
 
 ---
@@ -9,21 +10,18 @@ Part of the [Fair Districts GA](https://fairdistrictsga.org) toolset.
 
 mcompare lets researchers and advocates:
 
-- Load any two redistricting plans (from a preset library or by uploading
-  shapefiles) and view them side by side on interactive maps
-- Compute **fairness metrics** for each plan: efficiency gap, mean-median
-  difference, majority-minority district count
-- Compute **compactness metrics**: Polsby-Popper score and Schwartzberg score
-  per district
-- Analyse **community splits**: how many counties or cities are divided
-  between two or more districts in each plan
-- Upload custom shapefiles (`.shp` / `.dbf`) to compare unofficial proposals
-- Save plans to **IndexedDB** so they persist across browser sessions
+- Pick a baseline plan (A) and a comparison plan (B) from the preset catalogue
+  and view them side by side
+- See how each district changed between the two plans, matched by district
+  number or by geography
+- Compare summary statistics: district count, competitive districts,
+  majority-minority districts, Democratic and Republican seats, and maximum
+  population deviation
 
-All metric computation happens entirely in the browser; there is no server side.
+Plan data is read from the FDP release on R2. All computation runs in the
+browser; there is no server side.
 
-**Audience:** Researchers, advocates comparing specific plans, expert witnesses
-preparing testimony.
+**Audience:** Researchers, advocates comparing specific plans.
 
 ---
 
@@ -36,10 +34,7 @@ preparing testimony.
 | Language | TypeScript |
 | Styling | Tailwind CSS 4 |
 | Map | Leaflet 1.9 |
-| Geospatial analysis | Turf.js 7 (area, perimeter, intersection) |
-| Shapefile parsing | shpjs 6 + JSZip 3 (browser-side) |
-| CSV parsing | PapaParse 5 |
-| Persistence | IndexedDB (via idb 8) |
+| Geospatial | Turf.js 7 (point-in-polygon for crosswalk assignment) |
 | Package manager | npm |
 
 ---
@@ -48,34 +43,33 @@ preparing testimony.
 
 ```
 mcompare/
-├── src/
-│   ├── App.svelte                  ← Root component, routing between views
-│   ├── lib/
-│   │   ├── components/
-│   │   │   ├── MapPane.svelte          ← Single Leaflet map panel
-│   │   │   ├── CompareView.svelte      ← Side-by-side map comparison
-│   │   │   ├── ScoreCard.svelte        ← High-level plan scorecard
-│   │   ├── utils/
-│   │   │   ├── compactnessMetrics.ts   ← Polsby-Popper, Schwartzberg
-│   │   │   ├── fairnessMetrics.ts      ← Efficiency gap, mean-median
-│   │   │   ├── spatialAnalysis.ts      ← County/city split counting
-│   │   │   ├── shapefileParser.ts      ← Parse .shp/.dbf via shpjs
-│   │   │   ├── db.ts                   ← IndexedDB plan storage + cache
-│   │   │   └── exportImport.ts         ← Export metrics CSV / import plans
-│   │   ├── stores/
-│   │   │   └── shapefileStore.ts       ← Svelte 5 stores for loaded plans
-│   │   └── types/
-│   │       └── index.ts                ← DistrictMetrics, Plan, FairnessMetrics
 ├── public/
-│   └── (data-catalog.json, sample-crosswalk.csv; no data copies)
-│       ├── senate_*.geojson
-│       ├── county.geojson
-│       ├── places_2020data.geojson
-│       └── demographics/
+│   └── data-catalog.json           ← Preset plan catalogue (no GeoJSON copies)
 ├── scripts/
-│   └── resolve-data.mjs            ← Pin the FDP release on R2 (writes src/lib/config/dataIndex.json)
-├── vite.config.ts
-└── package.json
+│   └── resolve-data.mjs            ← Pins the FDP release on R2 (writes dataIndex.json)
+├── src/
+│   ├── App.svelte                  ← Header, Compare / History tabs, settings panel
+│   ├── app.css
+│   ├── main.ts
+│   └── lib/
+│       ├── components/
+│       │   ├── CompareView.svelte  ← Plan browser, map preview, comparison stats
+│       │   ├── DamageMap.svelte    ← History tab: redistricting waves by year
+│       │   └── MapPane.svelte      ← Single Leaflet map panel
+│       ├── config/
+│       │   ├── dataIndex.json      ← Generated: file name → R2 URL for the pinned release
+│       │   └── dataUrl.ts          ← dataUrl(file): resolves a data file to its URL
+│       ├── types/
+│       │   ├── cdm.ts              ← Redistricting history and displacement types
+│       │   ├── index.ts            ← DistrictMetrics, DistrictDelta, DistrictThresholds
+│       │   └── leaflet-extensions.d.ts
+│       └── utils/
+│           ├── historyData.ts      ← Redistricting history (hardcoded, see below)
+│           ├── scales.ts           ← Colour scales and safety tiers
+│           └── spatialAnalysis.ts  ← Crosswalk join, district deltas, thresholds
+├── index.html
+├── package.json
+└── vite.config.ts
 ```
 
 ---
@@ -83,7 +77,7 @@ mcompare/
 ## Setup
 
 ```bash
-cd ~/codebox/mcompare
+cd ~/codebox/fgdp/mcompare
 npm install
 ```
 
@@ -92,15 +86,12 @@ npm install
 ## Development
 
 ```bash
-npm run dev        # → http://localhost:5174
+npm run dev        # runs scripts/resolve-data.mjs, then Vite → http://localhost:5174
 ```
 
-Data is read from the FDP release on R2; nothing is copied into the repo. To
-pin the current release before starting dev:
-
-```bash
-npm run dev        # runs scripts/resolve-data.mjs, then vite
-```
+Data files are not copied into the repo. `npm run dev` and `npm run build` pin
+the current FDP release by writing `src/lib/config/dataIndex.json`. Files in
+that release load from R2; anything not in it is not available to the app.
 
 ---
 
@@ -108,100 +99,64 @@ npm run dev        # runs scripts/resolve-data.mjs, then vite
 
 ```bash
 npm run build
-# prebuild: scripts/resolve-data.mjs (pins the R2 release; no data copied)
+# prebuild: scripts/resolve-data.mjs (pins the R2 release)
 # build:    vite build → dist/
 ```
 
-Output is a self-contained static site in `dist/`.
+Output is a static site in `dist/`. The deploy workflow (`.github/workflows/deploy.yml`)
+publishes `dist/` to GitHub Pages on push to `master`.
 
 ---
 
-## Metrics Reference
+## Metrics
 
-### Fairness metrics (`fairnessMetrics.ts`)
+Metrics are computed from each plan's GeoJSON properties (`metricsFromGeoJsonProperties`
+in `spatialAnalysis.ts`). Thresholds are computed across all districts in a plan
+by `computeThresholds`.
 
-**Efficiency gap** — measures wasted-vote asymmetry:
+| Statistic | Definition |
+|---|---|
+| Competitive districts | Partisan lean between 46.5% and 53.5% Democratic |
+| Democratic / Republican seats | Districts with partisan lean at or above 50% Democratic / below 50% |
+| Majority-minority districts | Minority VAP at or above 50% of total VAP |
+| Black VAP majority | Black VAP at or above 50%; "influence" districts are 37% to 50% |
+| Maximum population deviation | Largest absolute deviation of any district's population from the ideal (total / district count), as a percentage |
 
-```
-EG = (wasted_dem_votes − wasted_rep_votes) / total_votes
-```
+District matching (`buildDeltas`) pairs A and B districts with one of two modes:
 
-A positive EG means more Democratic votes were "wasted" (party was cracked or
-packed).  Values above ±7–8% are generally considered significant.
-
-**Mean-median difference** — measures partisan bias in vote distribution:
-
-```
-MM = mean(district_dem_share) − median(district_dem_share)
-```
-
-Positive values indicate a systematic advantage for Republicans; negative for
-Democrats.  Values above ±2% indicate potential bias.
-
-### Compactness metrics (`compactnessMetrics.ts`)
-
-**Polsby-Popper score** — area-to-perimeter ratio (0 = most elongated, 1 = perfect circle):
-
-```
-PP = (4π × area) / perimeter²
-```
-
-**Schwartzberg score** — perimeter ratio (1 = perfect circle, higher = less compact):
-
-```
-SB = perimeter / (2π × √(area / π))
-```
-
-Both use Turf.js for area and perimeter measurements in metres (via
-`turf.area()` and geometry calculation from projected coordinates).
-
-### Spatial analysis (`spatialAnalysis.ts`)
-
-**County splits** — counts how many counties are divided across two or more
-districts in each plan.  Uses the reference `county.geojson` for intersection
-analysis.
-
----
-
-## Plan Storage (IndexedDB)
-
-`utils/db.ts` wraps IndexedDB via the `idb` library:
-
-- **Plan store:** Saves uploaded or fetched GeoJSON by plan ID.  Plans persist
-  across sessions without re-uploading.
-- **Metrics cache:** Caches computed metrics keyed by plan ID + metric type
-  so expensive Turf.js calculations don't repeat on reload.
-
-Plans can be exported to GeoJSON or metrics to CSV via `exportImport.ts`.
+- **Number:** pair by district number. Unmatched districts fall back to the nearest unclaimed B district.
+- **Geography:** pair by centroid proximity, same-number within 20 km first, then greedy nearest neighbour.
 
 ---
 
 ## Preset Plan Library
 
-The plan browser in `CompareView.svelte` lists the catalogue in
-`public/data-catalog.json`, which mirrors `fdp/config/apps/map_compare.yml`.
-Each entry references a GeoJSON published in the FDP release on R2 (resolved
-through `src/lib/config/dataIndex.json`).
+The plan browser in `CompareView.svelte` lists `public/data-catalog.json`, which
+mirrors `fdp/config/apps/map_compare.yml`. Each entry's `filename` is resolved
+through `dataUrl()` to a GeoJSON file in the pinned FDP release.
 
-To add a new preset plan:
+To add a preset plan:
 
 1. Add the GeoJSON file to `fdp/data/repos/main/boundaries/{chamber}/`
 2. Add an entry in `fdp/config/apps/map_compare.yml` under the appropriate chamber
-3. Publish a new FDP release (`fdp/scripts/publish.py`), then run `npm run build`
-   to pin it
+3. Add the matching entry to `public/data-catalog.json`
+4. Publish a new FDP release (`fdp/scripts/publish.py`), then run `npm run build` to pin it
 
 ---
 
-## Uploading Custom Shapefiles
+## History Tab
 
-Users can upload a `.zip` containing `.shp` + `.dbf` files (standard shapefile
-format).  `shapefileParser.ts` uses `shpjs` to parse the binary format in the
-browser and converts it to GeoJSON.  The parsed plan is then saved to IndexedDB.
+`DamageMap.svelte` shows the redistricting waves in `utils/historyData.ts`. That
+file is a hardcoded copy of `fdp/data/repos/main/history/redistricting_waves.yml`.
+Update both when the history changes.
 
-Requirements for uploaded shapefiles:
-- Must include a `.dbf` with at minimum a district identifier column
-- Geometry should be in WGS-84 (EPSG:4326) — other CRS are not auto-converted
-- Each feature should represent one district
+---
+
+## Known Limitations
+
+- **Settings → Default State FIPS** is an input with no effect. Georgia (13) is hardcoded.
+- **Workspaces** in fdp are not published to R2, so workspace data cannot be previewed here. Publish to staging first.
+- **Plans not in the release** cannot be loaded. Add them to the release, then rebuild.
 
 ---
 
@@ -210,12 +165,9 @@ Requirements for uploaded shapefiles:
 ```
 fdp/config/apps/map_compare.yml    ← preset plan catalogue (mirrors fdex plans)
 fdp/data/repos/main/               ← canonical GeoJSON source
-mcompare/scripts/resolve-data.mjs  ← pins the R2 release the app reads
+fdp/scripts/publish.py             ← publishes releases to R2 (staging, then prod)
+mcompare/scripts/resolve-data.mjs  ← pins the release this app reads
 ```
-
-Data files are published from fdp to R2 (`fdp/scripts/publish.py`) and read
-from the pinned release. Workspace data is not published, so it cannot be
-previewed here; publish it to staging first.
 
 ---
 
@@ -223,7 +175,7 @@ previewed here; publish it to staging first.
 
 | Project | Integration |
 |---|---|
-| **fdp** | Canonical source for preset GeoJSON files |
-| **fdex** | Shares identical plan catalogue; plan IDs match across both apps |
-| **gerrychain** | Could consume `/ensemble/enacted` endpoint for scoring preloaded plans |
+| **fdp** | Source of the plan GeoJSON files, published to R2 |
+| **fdex** | Shares the plan catalogue; plan IDs match across both apps |
+| **gerrychain** | Ensemble scoring; no runtime integration |
 | **lrdb** | Independent; no runtime integration |

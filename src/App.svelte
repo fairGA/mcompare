@@ -1,14 +1,11 @@
 <script lang="ts">
   import CompareView from './lib/components/CompareView.svelte';
   import DamageMap from './lib/components/DamageMap.svelte';
-  import { darkMode } from './lib/stores/shapefileStore';
 
   let dark = $state(false);
   let showSettings = $state(false);
   let stateFips = $state('13');
   let activeTab = $state<'compare' | 'history'>('compare');
-
-  darkMode.subscribe(v => (dark = v));
 </script>
 
 <div class="{dark ? 'dark' : ''} h-screen flex flex-col bg-gray-50 text-gray-900 overflow-hidden print:h-auto print:overflow-visible print:block">
@@ -66,7 +63,7 @@
       <div class="flex items-center justify-between">
         <span class="text-sm text-gray-600">Dark mode</span>
         <button
-          onclick={() => darkMode.set(!dark)}
+          onclick={() => (dark = !dark)}
           aria-label="Toggle dark mode"
           class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors {dark ? 'bg-blue-600' : 'bg-gray-300'}"
         >

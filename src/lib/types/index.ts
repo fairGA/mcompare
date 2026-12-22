@@ -1,24 +1,3 @@
-export interface ShapefileMetadata {
-  id: string;
-  name: string;
-  stateFips: string;
-  chamber: 'senate' | 'house' | 'congress' | 'custom';
-  year: number;
-  provenance: string;
-  uploadedBy: string;
-  comments: string;
-  tags: string[];
-  createdAt: string;
-  districtCount: number;
-  bounds: [number, number, number, number]; // [minLon, minLat, maxLon, maxLat]
-  warnings: string[];
-}
-
-export interface ShapefileEntry {
-  metadata: ShapefileMetadata;
-  geojson: GeoJSON.FeatureCollection;
-}
-
 export interface CrosswalkRow {
   unit_id: string;
   total_pop: number;
@@ -94,15 +73,6 @@ export interface DistrictThresholds {
 export interface FairnessMetrics {
   efficiencyGap: number;
   meanMedian: number;
-}
-
-export interface ValidationResult {
-  valid: boolean;
-  errors: string[];
-  warnings: string[];
-  districtCount: number;
-  bounds: [number, number, number, number];
-  geometryType: string;
 }
 
 // CDM types — re-exported for convenience
