@@ -4,7 +4,6 @@
 
   let dark = $state(false);
   let showSettings = $state(false);
-  let stateFips = $state('13');
   let activeTab = $state<'compare' | 'history'>('compare');
 </script>
 
@@ -49,17 +48,6 @@
     <button class="absolute inset-0 z-30 bg-black/20 cursor-default" aria-label="Close settings" onclick={() => (showSettings = false)} onkeydown={(e) => e.key === 'Escape' && (showSettings = false)}></button>
     <div class="absolute top-[52px] right-4 z-40 bg-white rounded-2xl shadow-xl border border-gray-200 p-5 w-80 space-y-4">
       <h2 class="text-sm font-semibold text-gray-800">Settings</h2>
-      <div>
-        <label for="fips" class="text-xs font-medium text-gray-500 block mb-1">Default State FIPS</label>
-        <input
-          id="fips"
-          type="text"
-          maxlength="2"
-          bind:value={stateFips}
-          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          placeholder="13 = Georgia"
-        />
-      </div>
       <div class="flex items-center justify-between">
         <span class="text-sm text-gray-600">Dark mode</span>
         <button

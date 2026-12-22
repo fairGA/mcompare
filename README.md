@@ -48,7 +48,7 @@ mcompare/
 ├── scripts/
 │   └── resolve-data.mjs            ← Pins the FDP release on R2 (writes dataIndex.json)
 ├── src/
-│   ├── App.svelte                  ← Header, Compare / History tabs, settings panel
+│   ├── App.svelte                  ← Header, Compare / History tabs, dark-mode setting
 │   ├── app.css
 │   ├── main.ts
 │   └── lib/
@@ -154,7 +154,7 @@ Update both when the history changes.
 
 ## Known Limitations
 
-- **Settings → Default State FIPS** is an input with no effect. Georgia (13) is hardcoded.
+- **Georgia only.** The state is hardcoded (FIPS 13).
 - **Workspaces** in fdp are not published to R2, so workspace data cannot be previewed here. Publish to staging first.
 - **Plans not in the release** cannot be loaded. Add them to the release, then rebuild.
 
