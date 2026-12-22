@@ -4,9 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sync": "bash scripts/sync_data.sh",
-    "dev": "vite",
-    "build": "npm run sync && vite build",
+    "dev": "node scripts/resolve-data.mjs && vite",
+    "build": "node scripts/resolve-data.mjs && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

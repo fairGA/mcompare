@@ -71,15 +71,13 @@ mcompare/
 │   │   └── types/
 │   │       └── index.ts                ← DistrictMetrics, Plan, FairnessMetrics
 ├── public/
-│   └── data/                       ← Preset GeoJSON files (populated by fdp sync)
-│       ├── congress_*.geojson
-│       ├── house_*.geojson
+│   └── (data-catalog.json, sample-crosswalk.csv; no data copies)
 │       ├── senate_*.geojson
 │       ├── county.geojson
 │       ├── places_2020data.geojson
 │       └── demographics/
 ├── scripts/
-│   └── sync_data.sh                ← Pull GeoJSON from fdp platform
+│   └── resolve-data.mjs            ← Pin the FDP release on R2 (writes src/lib/config/dataIndex.json)
 ├── vite.config.ts
 └── package.json
 ```
@@ -104,11 +102,11 @@ npm run dev        # → http://localhost:5174
 The preset plan library (`ShapefileRepo.svelte`) fetches GeoJSON from
 `/data/`.  During dev, Vite serves these from `public/data/`.
 
-To sync data from the platform before starting dev:
+Data is read from the FDP release on R2; nothing is copied into the repo. To
+pin the current release before starting dev:
 
 ```bash
-npm run sync       # → fdp sync-app map_compare --dest public/data
-npm run dev
+npm run dev        # runs scripts/resolve-data.mjs, then vite
 ```
 
 ---
@@ -117,7 +115,7 @@ npm run dev
 
 ```bash
 npm run build
-# prebuild: npm run sync (copy GeoJSON from fdp)
+# prebuild: scripts/resolve-data.mjs (pins the R2 release; no data copied)
 # build:    vite build → dist/
 ```
 
@@ -188,14 +186,15 @@ Plans can be exported to GeoJSON or metrics to CSV via `exportImport.ts`.
 ## Preset Plan Library
 
 `ShapefileRepo.svelte` displays the preset plan catalogue defined in
-`fdp/config/apps/map_compare.yml`.  Each entry references a GeoJSON in
-`public/data/` (populated by `npm run sync`).
+`fdp/config/apps/map_compare.yml`.  Each entry references a GeoJSON published
+in the FDP release on R2 (resolved through `src/lib/config/dataIndex.json`).
 
 To add a new preset plan:
 
 1. Add the GeoJSON file to `fdp/data/repos/main/boundaries/{chamber}/`
 2. Add an entry in `fdp/config/apps/map_compare.yml` under the appropriate chamber
-3. Run `npm run sync` to pull it into `public/data/`
+3. Publish a new FDP release (`fdp/scripts/publish.py`), then run `npm run build`
+   to pin it
 
 ---
 
@@ -217,16 +216,12 @@ Requirements for uploaded shapefiles:
 ```
 fdp/config/apps/map_compare.yml    ← preset plan catalogue (mirrors fdex plans)
 fdp/data/repos/main/               ← canonical GeoJSON source
-mcompare/scripts/sync_data.sh   ← copies from fdp into public/data/
+mcompare/scripts/resolve-data.mjs  ← pins the R2 release the app reads
 ```
 
-To test with a workspace (e.g. a new boundary file):
-
-```bash
-fdp workspace create test_plans --base main
-cp ~/new_house.geojson ~/codebox/fgdp/fdp/data/workspaces/test_plans/boundaries/house/
-FDP_WORKSPACE=test_plans npm run sync && npm run dev
-```
+Data files are published from fdp to R2 (`fdp/scripts/publish.py`) and read
+from the pinned release. Workspace data is not published, so it cannot be
+previewed here; publish it to staging first.
 
 ---
 

@@ -1,20 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import L from 'leaflet';
-  import ReportView from './ReportView.svelte';
   import MapPane from './MapPane.svelte';
+  import { dataUrl } from '../config/dataUrl';
   import { metricsFromGeoJsonProperties, buildDeltas, computeThresholds } from '../utils/spatialAnalysis';
-  import { computeFairness } from '../utils/fairnessMetrics';
-  import {
-    computeCompactness,
-    countySplitsCount,
-    avgScore
-  } from '../utils/compactnessMetrics';
-  import type { DistrictCompactness } from '../utils/compactnessMetrics';
-  import type { DistrictMetrics, DistrictDelta, FairnessMetrics } from '../types';
-  import type { DisplacementMetrics, DistrictDisplacement } from '../types/cdm';
-  import { computeDisplacement } from '../utils/displacementMetrics';
-  import { getPlanCache, savePlanCache } from '../utils/db';
+  import type { DistrictMetrics, DistrictDelta } from '../types';
 
   interface CatalogEntry {
     id?: string;
@@ -34,67 +24,6 @@
     metrics: Map<string, DistrictMetrics>;
   }
 
-  /**
-   * Fetch pre-computed displacement from server artifacts.
-   * Returns null if not found (app will fall back to browser computation).
-   */
-  async function fetchDisplacementFromServer(
-    planAId: string,
-    planBId: string
-  ): Promise<{ summary: DisplacementMetrics; districts: DistrictDisplacement[] } | null> {
-    // Try common pair patterns
-    const pairPatterns = [
-      `${planAId}_to_${planBId}`,
-      `${planAId.replace(/_2024update$/, '')}_to_${planBId.replace(/_2024update$/, '')}`,
-      // Handle enacted transitions specifically
-      ...(planAId.includes('enacted_2123') && planBId.includes('enacted_24') 
-        ? [planAId.split('_')[0] + '_2123_to_24'] 
-        : []),
-    ];
-
-    for (const pairId of pairPatterns) {
-      try {
-        const url = `${import.meta.env.BASE_URL}data/displacement/${pairId}.json`;
-        const resp = await fetch(url);
-        if (resp.ok) {
-          const data = await resp.json();
-          // Transform snake_case JSON to camelCase TypeScript
-          return {
-            summary: {
-              planAId: data.summary.plan_a_id,
-              planBId: data.summary.plan_b_id,
-              totalPop: data.summary.total_pop,
-              displacedPop: data.summary.displaced_pop,
-              displacedPct: data.summary.displaced_pct,
-              minRequiredDisplacedPop: data.summary.min_required_displaced_pop,
-              minRequiredDisplacedPct: data.summary.min_required_displaced_pct,
-              excessDisplacedPop: data.summary.excess_displaced_pop,
-              excessDisplacedPct: data.summary.excess_displaced_pct,
-              districtCount: data.summary.district_count,
-              method: data.summary.method,
-            },
-            districts: data.districts.map((d: any) => ({
-              districtIdA: d.district_id_a,
-              districtIdB: d.district_id_b,
-              popA: d.pop_a,
-              displacedFromA: d.displaced_from_a,
-              displacedPct: d.displaced_pct,
-              movedTo: d.moved_to.map((m: any) => ({
-                districtIdB: m.district_id_b,
-                pop: m.pop_moved,
-                pct: m.pct_of_district_a,
-              })),
-            })),
-          };
-        }
-      } catch {
-        // Continue to next pattern
-      }
-    }
-
-    return null;
-  }
-
   let catalog = $state<CatalogEntry[]>([]);
   let loadingFileA = $state<string | null>(null);
   let loadingFileB = $state<string | null>(null);
@@ -102,16 +31,6 @@
   let planA = $state<LoadedPlan | null>(null);
   let planB = $state<LoadedPlan | null>(null);
   let colorBy = $state<'partisan' | 'minority_vap' | 'pop'>('partisan');
-
-  // Report state
-  let reportMode = $state(false);
-  let reportGenerating = $state(false);
-  let compactnessA = $state<Map<string, DistrictCompactness> | null>(null);
-  let compactnessB = $state<Map<string, DistrictCompactness> | null>(null);
-  let countySplitsA = $state<number | null>(null);
-  let countySplitsB = $state<number | null>(null);
-  let displacement = $state<DisplacementMetrics | null>(null);
-  let displacementDistricts = $state<DistrictDisplacement[]>([]);
 
   // How Plan A districts are paired with Plan B districts.  Defaults to
   // Number matching so flips like "CD7 D→R" are visible even when the
@@ -143,12 +62,6 @@
   }
 
   let previewCollapsed = $state(false);
-
-  // Busy cursor + pointer-lock during report generation
-  $effect(() => {
-    document.body.style.cursor = reportGenerating ? 'wait' : '';
-    return () => { document.body.style.cursor = ''; };
-  });
 
   let mapA: L.Map | null = null;
   let mapB: L.Map | null = null;
@@ -189,7 +102,7 @@
   async function loadPlan(entry: CatalogEntry): Promise<LoadedPlan> {
     let geojson = geoCache.get(entry.filename);
     if (!geojson) {
-      const resp = await fetch(`${import.meta.env.BASE_URL}data/${entry.filename}`);
+      const resp = await fetch(dataUrl(entry.filename));
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       geojson = await resp.json() as GeoJSON.FeatureCollection;
       geoCache.set(entry.filename, geojson);
@@ -206,18 +119,11 @@
       planA = planB;
       planB = null;
       loadError = null;
-      reportMode = false;
-      compactnessA = null; compactnessB = null;
-      countySplitsA = null; countySplitsB = null;
-      displacement = null; displacementDistricts = [];
       return;
     }
     if (planB?.entry.filename === entry.filename) {
       planB = null;
       loadError = null;
-      reportMode = false;
-      compactnessB = null; countySplitsB = null;
-      displacement = null; displacementDistricts = [];
       return;
     }
 
@@ -229,9 +135,6 @@
     }
 
     loadError = null;
-    reportMode = false;
-    compactnessA = null; compactnessB = null;
-    countySplitsA = null; countySplitsB = null;
 
     // Determine slot BEFORE the async fetch to avoid race conditions
     const isSlotA = !planA && !loadingFileA;
@@ -247,100 +150,6 @@
     }
     if (isSlotA) loadingFileA = null;
     else loadingFileB = null;
-  }
-
-  async function generateReport() {
-    if (!planA || !planB || reportGenerating) return;
-    reportGenerating = true;
-    loadError = null;
-
-    const countyUrl = `${import.meta.env.BASE_URL}data/county.geojson`;
-
-    // Check cache for plan A
-    const cachedA = await getPlanCache(planA.entry.filename);
-    if (cachedA) {
-      compactnessA = new Map(Object.entries(cachedA.compactness));
-      countySplitsA = cachedA.countySplits;
-    } else {
-      // Synchronous compactness (may take 1-3s for large plans)
-      compactnessA = computeCompactness(planA.geojson);
-    }
-
-    // Check cache for plan B
-    const cachedB = await getPlanCache(planB.entry.filename);
-    if (cachedB) {
-      compactnessB = new Map(Object.entries(cachedB.compactness));
-      countySplitsB = cachedB.countySplits;
-    } else {
-      compactnessB = computeCompactness(planB.geojson);
-    }
-
-    // Displacement metric — fetch from server if available, else compute in browser
-    displacement = null;
-    displacementDistricts = [];
-    try {
-      const planAId = planA.entry.id || planA.entry.filename.replace('.geojson', '');
-      const planBId = planB.entry.id || planB.entry.filename.replace('.geojson', '');
-      
-      const serverData = await fetchDisplacementFromServer(planAId, planBId);
-      if (serverData) {
-        displacement = serverData.summary;
-        displacementDistricts = serverData.districts;
-      } else {
-        // Fallback to browser computation
-        const { summary, districts } = computeDisplacement(
-          planA.geojson, planB.geojson,
-          planA.entry.filename, planB.entry.filename,
-        );
-        displacement = { ...summary, method: 'browser_fallback' };
-        displacementDistricts = districts;
-      }
-    } catch {
-      displacement = null;
-      displacementDistricts = [];
-    }
-
-    reportMode = true;
-    reportGenerating = false;
-
-    // County splits: async, only fetch if not already cached
-    const fetchAndCacheSplits = async (
-      geojson: GeoJSON.FeatureCollection,
-      filename: string,
-      compactness: Map<string, DistrictCompactness>,
-      cached: boolean,
-      setSplits: (n: number) => void
-    ) => {
-      if (cached) return; // already set from cache
-      try {
-        const n = await countySplitsCount(geojson, countyUrl);
-        setSplits(n);
-        await savePlanCache({
-          filename,
-          compactness: Object.fromEntries(compactness),
-          countySplits: n,
-          cachedAt: new Date().toISOString()
-        });
-      } catch {
-        setSplits(-1);
-        // Save compactness without splits so at least that's cached
-        await savePlanCache({
-          filename,
-          compactness: Object.fromEntries(compactness),
-          countySplits: null,
-          cachedAt: new Date().toISOString()
-        }).catch(() => {});
-      }
-    };
-
-    fetchAndCacheSplits(
-      planA.geojson, planA.entry.filename, compactnessA!, !!cachedA,
-      n => (countySplitsA = n)
-    );
-    fetchAndCacheSplits(
-      planB.geojson, planB.entry.filename, compactnessB!, !!cachedB,
-      n => (countySplitsB = n)
-    );
   }
 
   const grouped = $derived({
@@ -362,9 +171,6 @@
   // deltaMapA keys by Plan A district id; deltaMapB by matched Plan B id.
   const deltaMapA = $derived(new Map(deltas.map(d => [d.districtId, d])));
   const deltaMapB = $derived(new Map(deltas.map(d => [d.matchedBId, d])));
-
-  const fairnessA = $derived(planA ? computeFairness([...planA.metrics.values()]) : null);
-  const fairnessB = $derived(planB ? computeFairness([...planB.metrics.values()]) : null);
 
   function planStats(p: LoadedPlan) {
     const ms = [...p.metrics.values()];
@@ -472,7 +278,7 @@
                 class="w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors
                   {isA ? 'bg-blue-50 border-l-2 border-blue-500' : isB ? 'bg-amber-50 border-l-2 border-amber-400' : isLocked ? 'border-l-2 border-transparent opacity-35 cursor-not-allowed' : 'border-l-2 border-transparent hover:bg-gray-50 hover:border-gray-200'}"
                 onclick={() => selectPlan(entry)}
-                disabled={isLoading || isLocked || reportGenerating}
+                disabled={isLoading || isLocked}
                 title={isLocked ? `Only ${chamberLabels[planA!.entry.chamber]} plans can be compared` : undefined}
               >
                 <span class="shrink-0 mt-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold
@@ -534,20 +340,6 @@
   <!-- ─── Main content ─── -->
   <main class="flex-1 overflow-y-auto bg-gray-50 print:overflow-visible print:h-auto print:w-full relative">
 
-    <!-- Busy overlay: blocks all interaction and shows progress indicator -->
-    {#if reportGenerating}
-      <div class="absolute inset-0 z-50 bg-white/70 backdrop-blur-sm flex flex-col items-center justify-center gap-4 cursor-wait">
-        <svg class="animate-spin w-10 h-10 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-        <div class="text-center">
-          <p class="text-sm font-semibold text-gray-800">Computing report…</p>
-          <p class="text-xs text-gray-500 mt-0.5">Polsby-Popper, compactness, VRA thresholds</p>
-        </div>
-      </div>
-    {/if}
-
     <!-- Selection header bar -->
     <div class="sticky top-0 z-10 bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-4 flex-wrap shadow-sm print:hidden">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -571,15 +363,6 @@
             </p>
           </div>
         </div>
-      {/if}
-
-      {#if reportMode && planA && planB}
-        <button
-          onclick={() => { reportMode = false; }}
-          class="ml-auto text-xs text-gray-400 hover:text-gray-600 underline"
-        >
-          ← Back to quick view
-        </button>
       {/if}
 
       {#if planA && planB}
@@ -619,30 +402,8 @@
         <p class="text-sm max-w-xs">
           Choose a <strong class="text-blue-600">baseline (A)</strong> then a
           <strong class="text-amber-500">comparison (B)</strong> and click
-          <strong>Generate Report</strong> for a comprehensive analysis.
+          to compare them.
         </p>
-      </div>
-
-    {:else if reportMode && planA && planB && compactnessA && compactnessB && fairnessA && fairnessB}
-      <!-- ── Full Report ── -->
-      <div class="px-6 pt-5">
-        <ReportView
-          {planA}
-          {planB}
-          {compactnessA}
-          {compactnessB}
-          {countySplitsA}
-          {countySplitsB}
-          {deltas}
-          {fairnessA}
-          {fairnessB}
-          {displacement}
-          {displacementDistricts}
-          {colorBy}
-          onMapReadyA={onMapAReady}
-          onMapReadyB={onMapBReady}
-          onColorByChange={(v) => (colorBy = v)}
-        />
       </div>
 
     {:else}
@@ -786,44 +547,6 @@
                   <p class="text-lg font-black {statsB.maxDev < statsA.maxDev ? 'text-emerald-600' : 'text-amber-600'}">{statsB.maxDev.toFixed(1)}%</p>
                 </div>
               </div>
-            </div>
-          </div>
-        {/if}
-
-        <!-- Generate Report CTA -->
-        {#if planA && planB}
-          <div class="bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-6 text-white shadow-lg">
-            <div class="flex items-start justify-between gap-6 flex-wrap">
-              <div>
-                <h3 class="text-lg font-bold mb-1">Generate Comprehensive Report</h3>
-                <p class="text-blue-200 text-sm leading-relaxed max-w-lg">
-                  Computes Polsby-Popper &amp; Convex Hull compactness, county split counts, seats-votes
-                  responsiveness curve, partisan bias, efficiency gap, VRA demographic impact — all in one
-                  printable report.
-                </p>
-                <div class="flex flex-wrap gap-2 mt-3">
-                  {#each ['Polsby-Popper', 'Convex Hull Ratio', 'County Splits', 'Seats-Votes Curve', 'Efficiency Gap', 'VRA Analysis'] as badge}
-                    <span class="bg-white/20 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">{badge}</span>
-                  {/each}
-                </div>
-              </div>
-              <button
-                onclick={generateReport}
-                disabled={reportGenerating}
-                class="shrink-0 px-8 py-3 bg-white text-blue-700 font-bold rounded-xl text-sm hover:bg-blue-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-sm"
-              >
-                {#if reportGenerating}
-                  <span class="flex items-center gap-2">
-                    <svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Computing…
-                  </span>
-                {:else}
-                  Generate Report →
-                {/if}
-              </button>
             </div>
           </div>
         {/if}

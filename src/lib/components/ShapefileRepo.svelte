@@ -3,6 +3,7 @@
   import { shapefiles, stateFips } from '../stores/shapefileStore';
   import { parseAndValidateShapefile, validateGeoJSON } from '../utils/shapefileParser';
   import { exportRepo, importRepo } from '../utils/exportImport';
+  import { dataUrl } from '../config/dataUrl';
   import ShapefileCard from './ShapefileCard.svelte';
   import type { ShapefileEntry, ValidationResult } from '../types';
 
@@ -88,7 +89,7 @@
   async function addPreset(item: CatalogEntry): Promise<boolean> {
     if (isAlreadyAdded(item.filename)) return true;
     try {
-      const resp = await fetch(`${import.meta.env.BASE_URL}data/${item.filename}`);
+      const resp = await fetch(dataUrl(item.filename));
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const geojson = await resp.json() as GeoJSON.FeatureCollection;
       const v = validateGeoJSON(geojson);

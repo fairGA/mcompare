@@ -67,15 +67,3 @@ export async function updateShapefileMetadata(
   if (!entry) throw new Error(`Shapefile ${id} not found`);
   await db.put('shapefiles', { ...entry, metadata: { ...entry.metadata, ...patch } });
 }
-
-// ── Per-plan computation cache (compactness + county splits) ──────────────────
-
-export async function getPlanCache(filename: string): Promise<PlanCache | undefined> {
-  const db = await getDB();
-  return db.get('planCache', filename);
-}
-
-export async function savePlanCache(entry: PlanCache): Promise<void> {
-  const db = await getDB();
-  await db.put('planCache', entry);
-}
